@@ -13,89 +13,185 @@ class HeartRateChartView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private val dataPoints = mutableListOf<Float>()
-    private val timestamps = mutableListOf<Long>()
-    private var maxPoints = 60
-    private var lineColor = Color.parseColor("#E91E63")
-    private var fillColor = Color.parseColor("#15E91E63")
-    
-    private var selectedIndex = -1
-    
-    var onPointSelected: ((Int, Float, Long) -> Unit)? = null
+    private val timePoints = mutableListOf<Long>()
 
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 5f
+        strokeWidth = 6f
         strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    
+
     private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.GRAY
-        style = Paint.Style.STROKE
-        strokeWidth = 2f
-        pathEffect = DashPathEffect(floatArrayOf(10f, 10f), 0f)
+        color = Color.parseColor("#94A3B8")
+        strokeWidth = 3f
     }
-    
+
     private val pointPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
         style = Paint.Style.FILL
     }
+
+    private val pointStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#0F172A")
+        style = Paint.Style.STROKE
+        strokeWidth = 4f
+    }
+
+    private val thresholdPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#CBD5E1")
+        strokeWidth = 2f
+        pathEffect = DashPathEffect(floatArrayOf(12f, 10f), 0f)
+    }
+
+    private val thresholdTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#64748B")
+        textSize = 28f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+
+    private var lineColor: Int = Color.parseColor("#E91E63")
+    private var fillColor: Int = Color.parseColor("#15E91E63")
+
+    private var thresholds: List<Float> = emptyList()
+    private var thresholdSuffix: String = ""
+    private var showThresholdLabels: Boolean = true
+
+    private val leftPad = 90f
+    private val topPad = 18f
+    private val bottomPad = 24f
+    private val rightPad = 18f
+
+    var maxPoints: Int = 10000 // Domyślnie duży limit (dla Historii)
+
+    var selectedIndex: Int = -1
+        private set
+
+    var isAutoFollow: Boolean = true
+        set(value) {
+            field = value
+            if (value && dataPoints.isNotEmpty()) {
+                selectedIndex = dataPoints.lastIndex
+                notifySelection()
+                invalidate()
+            }
+        }
+
+    var onPointSelected: ((Int, Float, Long) -> Unit)? = null
+
+    fun getValueAt(index: Int): Float? = dataPoints.getOrNull(index)
+    fun getTimeAt(index: Int): Long? = timePoints.getOrNull(index)
+    fun getDataSize(): Int = dataPoints.size
 
     fun setColors(line: Int, fill: Int) {
         lineColor = line
         fillColor = fill
-        pointPaint.color = line
-        postInvalidate()
+        invalidate()
     }
 
-    fun addDataPoint(point: Float, timestamp: Long = System.currentTimeMillis()) {
-        dataPoints.add(point)
-        timestamps.add(timestamp)
-        if (dataPoints.size > maxPoints) {
-            dataPoints.removeAt(0)
-            timestamps.removeAt(0)
-        }
-        postInvalidate()
+    fun setThresholds(values: List<Float>, suffix: String = "", showLabels: Boolean = true) {
+        thresholds = values.sorted()
+        thresholdSuffix = suffix
+        showThresholdLabels = showLabels
+        invalidate()
     }
 
-    fun setData(points: List<Double>, times: List<Long>? = null) {
+    fun setData(values: List<Double>, times: List<Long>? = null) {
         dataPoints.clear()
-        timestamps.clear()
-        dataPoints.addAll(points.map { it.toFloat() })
-        if (times != null && times.size == points.size) {
-            timestamps.addAll(times)
-        } else {
-            // Fill with dummy if needed, but History provides them
-            repeat(points.size) { timestamps.add(0L) }
+        timePoints.clear()
+
+        dataPoints.addAll(values.map { it.toFloat() })
+        if (times != null) timePoints.addAll(times)
+
+        limitDataToMaxSize()
+
+        if (isAutoFollow) {
+            selectedIndex = if (dataPoints.isNotEmpty()) dataPoints.size - 1 else -1
+        } else if (selectedIndex >= dataPoints.size) {
+            selectedIndex = dataPoints.lastIndex
         }
-        maxPoints = if (dataPoints.size > 2) dataPoints.size else 60
-        selectedIndex = -1
-        postInvalidate()
+        invalidate()
+    }
+
+    private fun limitDataToMaxSize() {
+        while (dataPoints.size > maxPoints) {
+            dataPoints.removeAt(0)
+            if (timePoints.isNotEmpty()) timePoints.removeAt(0)
+        }
+    }
+
+    fun setData(values: List<Float>) {
+        dataPoints.clear()
+        timePoints.clear()
+        dataPoints.addAll(values)
+        
+        limitDataToMaxSize()
+
+        if (isAutoFollow) {
+            selectedIndex = if (dataPoints.isNotEmpty()) dataPoints.size - 1 else -1
+        } else if (selectedIndex >= dataPoints.size) {
+            selectedIndex = dataPoints.lastIndex
+        }
+        invalidate()
+    }
+
+    fun addDataPoint(value: Float, time: Long) {
+        dataPoints.add(value)
+        timePoints.add(time)
+
+        var removedFirst = false
+        while (dataPoints.size > maxPoints) {
+            dataPoints.removeAt(0)
+            if (timePoints.isNotEmpty()) timePoints.removeAt(0)
+            removedFirst = true
+        }
+
+        if (isAutoFollow) {
+            selectedIndex = dataPoints.lastIndex
+        } else if (removedFirst && selectedIndex >= 0) {
+            selectedIndex--
+            if (selectedIndex < 0) selectedIndex = 0
+        }
+
+        invalidate()
     }
 
     fun setSelection(index: Int) {
         if (index in dataPoints.indices) {
             selectedIndex = index
-            postInvalidate()
+            invalidate()
+        }
+    }
+
+    private fun notifySelection() {
+        if (selectedIndex in dataPoints.indices) {
+            val t = if (selectedIndex in timePoints.indices) timePoints[selectedIndex] else System.currentTimeMillis()
+            onPointSelected?.invoke(selectedIndex, dataPoints[selectedIndex], t)
         }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (dataPoints.isEmpty()) return false
-        
+        if (dataPoints.isEmpty()) return super.onTouchEvent(event)
+
         when (event.action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                val stepX = width.toFloat() / (dataPoints.size - 1).coerceAtLeast(1)
-                selectedIndex = (event.x / stepX + 0.5f).toInt().coerceIn(dataPoints.indices)
-                onPointSelected?.invoke(selectedIndex, dataPoints[selectedIndex], timestamps[selectedIndex])
-                postInvalidate()
+                isAutoFollow = false
+                val usableW = (width - leftPad - rightPad).coerceAtLeast(1f)
+                val stepX = if (dataPoints.size > 1) usableW / (dataPoints.size - 1) else 0f
+                val x = (event.x - leftPad).coerceIn(0f, usableW)
+                
+                val index = if (dataPoints.size > 1) {
+                    (x / stepX).toInt().coerceIn(0, dataPoints.size - 1)
+                } else 0
+
+                selectedIndex = index
+                notifySelection()
+                invalidate()
                 parent.requestDisallowInterceptTouchEvent(true)
-                return true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                // Keep selection or hide? Let's hide after 2 seconds or keep
                 return true
             }
         }
@@ -104,51 +200,89 @@ class HeartRateChartView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (dataPoints.size < 2) return
+        if (dataPoints.isEmpty()) return
 
         linePaint.color = lineColor
         fillPaint.color = fillColor
 
-        val width = width.toFloat()
-        val height = height.toFloat()
-        val stepX = width / (dataPoints.size - 1).coerceAtLeast(1)
-        
-        val minVal = (dataPoints.minOrNull() ?: 0f) * 0.9f
-        val maxVal = (dataPoints.maxOrNull() ?: 100f) * 1.1f
-        val range = if (maxVal - minVal == 0f) 1f else maxVal - minVal
+        val w = width.toFloat()
+        val h = height.toFloat()
+
+        val usableW = (w - leftPad - rightPad).coerceAtLeast(1f)
+        val usableH = (h - topPad - bottomPad).coerceAtLeast(1f)
+
+        val stepX = if (dataPoints.size > 1) usableW / (dataPoints.size - 1) else 0f
+
+        val dataMin = dataPoints.minOrNull() ?: 0f
+        val dataMax = dataPoints.maxOrNull() ?: 100f
+        val thrMin = thresholds.minOrNull()
+        val thrMax = thresholds.maxOrNull()
+
+        var minVal = listOfNotNull(dataMin, thrMin).minOrNull() ?: dataMin
+        var maxVal = listOfNotNull(dataMax, thrMax).maxOrNull() ?: dataMax
+
+        if (maxVal - minVal < 1f) {
+            maxVal += 1f
+            minVal -= 1f
+        } else {
+            val pad = (maxVal - minVal) * 0.10f
+            maxVal += pad
+            minVal -= pad
+        }
+
+        val range = (maxVal - minVal).coerceAtLeast(1f)
+
+        fun toY(v: Float): Float {
+            val t = ((v - minVal) / range).coerceIn(0f, 1f)
+            return topPad + (usableH - t * usableH)
+        }
+
+        thresholds.forEach { thr ->
+            val y = toY(thr)
+            canvas.drawLine(leftPad, y, leftPad + usableW, y, thresholdPaint)
+
+            if (showThresholdLabels) {
+                val label = if (thresholdSuffix.isNotBlank())
+                    "${thr.toInt()}$thresholdSuffix"
+                else
+                    thr.toInt().toString()
+
+                canvas.drawText(label, 12f, y - 6f, thresholdTextPaint)
+            }
+        }
 
         val path = Path()
         val fillPath = Path()
 
-        dataPoints.forEachIndexed { index, value ->
-            val x = index * stepX
-            val y = height - ((value - minVal) / range * height)
+        dataPoints.forEachIndexed { i, v ->
+            val x = leftPad + i * stepX
+            val y = toY(v)
 
-            if (index == 0) {
+            if (i == 0) {
                 path.moveTo(x, y)
-                fillPath.moveTo(x, height)
+                fillPath.moveTo(x, topPad + usableH)
                 fillPath.lineTo(x, y)
             } else {
                 path.lineTo(x, y)
                 fillPath.lineTo(x, y)
             }
-            
-            if (index == dataPoints.size - 1) {
-                fillPath.lineTo(x, height)
+
+            if (i == dataPoints.size - 1) {
+                fillPath.lineTo(x, topPad + usableH)
                 fillPath.close()
             }
         }
 
         canvas.drawPath(fillPath, fillPaint)
         canvas.drawPath(path, linePaint)
-        
+
         if (selectedIndex in dataPoints.indices) {
-            val x = selectedIndex * stepX
-            val value = dataPoints[selectedIndex]
-            val y = height - ((value - minVal) / range * height)
-            
-            canvas.drawLine(x, 0f, x, height, cursorPaint)
-            canvas.drawCircle(x, y, 10f, pointPaint)
+            val x = leftPad + selectedIndex * stepX
+            val y = toY(dataPoints[selectedIndex])
+
+            canvas.drawLine(x, topPad, x, topPad + usableH, cursorPaint)
+            canvas.drawCircle(x, y, 12f, pointPaint)
+            canvas.drawCircle(x, y, 12f, pointStrokePaint)
         }
     }
 }

@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <!-- Brand -->
+    <color name="brand_primary">#4F46E5</color> <!-- Indigo 600 -->
+    <color name="brand_secondary">#06B6D4</color> <!-- Cyan 500 -->
+    <color name="brand_tertiary">#F97316</color> <!-- Orange 500 -->
+
+    <!-- Neutral helpers -->
+    <color name="text_muted">#6B7280</color> <!-- Gray 500 -->
+    <color name="surface_alt">#F3F4F6</color> <!-- Gray 100 -->
 </resources>

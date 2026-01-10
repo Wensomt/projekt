@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+configurations.configureEach {
+    exclude(group = "androidx.annotation", module = "annotation-experimental")
+}
+
 android {
     namespace = "com.wensomt.projekt"
     compileSdk = 36
@@ -33,6 +37,12 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
+
+    configurations.all {
+        resolutionStrategy {
+            force("androidx.annotation:annotation-experimental:1.4.1")
+        }
+    }
 }
 
 dependencies {
@@ -42,6 +52,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.constraintlayout)
+    implementation("androidx.annotation:annotation:1.8.2")
 
     // For LiveData - using a version known to be stable with Kotlin 2.0
     implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.7.0")
@@ -52,3 +63,5 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
+
+

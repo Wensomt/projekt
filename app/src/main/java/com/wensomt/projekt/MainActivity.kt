@@ -17,8 +17,7 @@ import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -36,7 +35,7 @@ class MainActivity : AppCompatActivity() {
     private var isScanning = false
 
     private lateinit var progressIndicator: LinearProgressIndicator
-    private lateinit var emptyView: LinearLayout
+    private lateinit var emptyView: FrameLayout
     private lateinit var emptyTextView: TextView
     private lateinit var recyclerView: RecyclerView
     private lateinit var bluetoothSwitch: SwitchMaterial
@@ -46,15 +45,10 @@ class MainActivity : AppCompatActivity() {
             if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
                 val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)
                 syncSwitchAndUi()
-                
-                when (state) {
-                    BluetoothAdapter.STATE_ON -> {
-                        startScan()
-                    }
-                    BluetoothAdapter.STATE_OFF -> {
-                        stopScan()
-                        clearResults()
-                    }
+                if (state == BluetoothAdapter.STATE_ON) startScan()
+                else if (state == BluetoothAdapter.STATE_OFF) {
+                    stopScan()
+                    clearResults()
                 }
             }
         }
@@ -78,19 +72,13 @@ class MainActivity : AppCompatActivity() {
         bluetoothAdapter = bluetoothManager.adapter
 
         bluetoothSwitch.setOnClickListener {
-            val isCurrentlyOn = bluetoothAdapter?.isEnabled == true
             if (bluetoothSwitch.isChecked) {
-                // Chcemy włączyć
-                if (!isCurrentlyOn) {
-                    val intent = Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
-                    requestBluetoothHandler.launch(intent)
-                    bluetoothSwitch.isChecked = false // Czekamy na wynik systemowy
+                if (bluetoothAdapter?.isEnabled == false) {
+                    requestBluetoothHandler.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                    bluetoothSwitch.isChecked = false
                 }
             } else {
-                // Chcemy wyłączyć -> Przekierowujemy do ustawień (Android nie pozwala apkOM na disable())
-                val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-                startActivity(intent)
-                // Przywracamy stan wizualny, dopóki system nie wyśle sygnału o wyłączeniu
+                startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 bluetoothSwitch.isChecked = true 
             }
         }
@@ -102,12 +90,8 @@ class MainActivity : AppCompatActivity() {
     private fun syncSwitchAndUi() {
         val isEnabled = bluetoothAdapter?.isEnabled == true
         bluetoothSwitch.isChecked = isEnabled
-        if (!isEnabled) {
-            clearResults()
-            emptyTextView.text = "Włącz Bluetooth, aby rozpocząć"
-        } else {
-            emptyTextView.text = "Szukanie urządzeń..."
-        }
+        emptyTextView.text = if (!isEnabled) "Włącz Bluetooth, aby rozpocząć" else "Szukanie urządzeń..."
+        if (!isEnabled) clearResults()
     }
 
     private fun clearResults() {
@@ -124,28 +108,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkPermissions() {
-        val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.ACCESS_FINE_LOCATION)
+        val permissions = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            permissions.add(Manifest.permission.BLUETOOTH_SCAN)
+            permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
         } else {
-            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+            permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        
+        // UPRAWNIENIE DO POWIADOMIEŃ (Wymagane dla Android 13+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        if (permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
+        val missing = permissions.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
             checkSavedDeviceAndProceed()
         } else {
-            requestPermissionLauncher.launch(permissions)
+            requestPermissionLauncher.launch(missing.toTypedArray())
         }
     }
 
-    private val requestPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-        if (permissions.values.all { it }) {
-            checkSavedDeviceAndProceed()
-        }
+    private val requestPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        if (results.values.all { it }) checkSavedDeviceAndProceed()
     }
 
     private fun checkSavedDeviceAndProceed() {
-        val prefs = getSharedPreferences("ble_prefs", Context.MODE_PRIVATE)
-        val savedAddress = prefs.getString("saved_device_address", null)
+        val savedAddress = getSharedPreferences("ble_prefs", Context.MODE_PRIVATE).getString("saved_device_address", null)
         if (!savedAddress.isNullOrEmpty()) {
             startActivity(Intent(this, DashboardActivity::class.java))
             finish()
@@ -158,12 +147,7 @@ class MainActivity : AppCompatActivity() {
     private fun startScan() {
         if (isScanning || bluetoothAdapter?.isEnabled == false) return
         isScanning = true
-        scanResultsMap.clear()
-        deviceListAdapter.updateData(emptyList())
-        
         progressIndicator.visibility = View.VISIBLE
-        emptyView.visibility = if (scanResultsMap.isEmpty()) View.VISIBLE else View.GONE
-        
         bluetoothAdapter?.bluetoothLeScanner?.startScan(null, android.bluetooth.le.ScanSettings.Builder().build(), leScanCallback)
     }
 
@@ -172,17 +156,14 @@ class MainActivity : AppCompatActivity() {
         if (!isScanning) return
         isScanning = false
         progressIndicator.visibility = View.INVISIBLE
-        try {
-            bluetoothAdapter?.bluetoothLeScanner?.stopScan(leScanCallback)
-        } catch (e: Exception) {}
+        try { bluetoothAdapter?.bluetoothLeScanner?.stopScan(leScanCallback) } catch (e: Exception) {}
     }
 
     private val leScanCallback = object : android.bluetooth.le.ScanCallback() {
         @SuppressLint("MissingPermission")
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            val record = result.scanRecord
-            val uuids = record?.serviceUuids?.map { it.uuid.toString().uppercase() } ?: emptyList()
-            val name = record?.deviceName ?: result.device.name ?: ""
+            val name = result.scanRecord?.deviceName ?: result.device.name ?: ""
+            val uuids = result.scanRecord?.serviceUuids?.map { it.uuid.toString().uppercase() } ?: emptyList()
             
             if (uuids.any { it.contains("180D") } || name.contains("Geoid", true) || name.contains("HS500", true)) {
                 scanResultsMap[result.device.address] = result
@@ -191,7 +172,6 @@ class MainActivity : AppCompatActivity() {
                     deviceListAdapter.updateData(list)
                     recyclerView.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
                     emptyView.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-                    if (list.isNotEmpty()) emptyTextView.text = "Znaleziono urządzenia"
                 }
             }
         }
@@ -201,9 +181,7 @@ class MainActivity : AppCompatActivity() {
         recyclerView.layoutManager = LinearLayoutManager(this)
         deviceListAdapter = DeviceListAdapter(emptyList()) { device ->
             stopScan()
-            getSharedPreferences("ble_prefs", Context.MODE_PRIVATE).edit()
-                .putString("saved_device_address", device.address)
-                .apply()
+            getSharedPreferences("ble_prefs", Context.MODE_PRIVATE).edit().putString("saved_device_address", device.address).apply()
             startActivity(Intent(this, DashboardActivity::class.java))
             finish()
         }
@@ -216,34 +194,24 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-class DeviceListAdapter(
-    private var results: List<ScanResult>, 
-    private val onDeviceClick: (BluetoothDevice) -> Unit
-) : RecyclerView.Adapter<DeviceListAdapter.ViewHolder>() {
-
-    fun updateData(newResults: List<ScanResult>) {
-        this.results = newResults
-        notifyDataSetChanged()
-    }
-
+class DeviceListAdapter(private var results: List<ScanResult>, private val onDeviceClick: (BluetoothDevice) -> Unit) : RecyclerView.Adapter<DeviceListAdapter.ViewHolder>() {
+    fun updateData(newResults: List<ScanResult>) { this.results = newResults; notifyDataSetChanged() }
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_device, parent, false)
         return ViewHolder(view)
     }
-
     @SuppressLint("MissingPermission")
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val result = results[position]
-        val name = result.scanRecord?.deviceName ?: result.device.name ?: "Czujnik Monitora"
-        
-        holder.tvName.text = name
+        holder.tvName.text = result.scanRecord?.deviceName ?: result.device.name ?: "Czujnik Monitora"
+        holder.tvAddress.text = result.device.address
         holder.itemView.setOnClickListener { onDeviceClick(result.device) }
         holder.btnConnect.setOnClickListener { onDeviceClick(result.device) }
     }
-
     override fun getItemCount() = results.size
     class ViewHolder(v: View) : RecyclerView.ViewHolder(v) {
         val tvName: TextView = v.findViewById(R.id.tv_device_name)
+        val tvAddress: TextView = v.findViewById(R.id.tv_device_address)
         val btnConnect: View = v.findViewById(R.id.btn_connect_ui)
     }
 }
