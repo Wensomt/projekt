@@ -1,9 +1,11 @@
 package com.wensomt.projekt
 
 /**
- * A simple data class representing a single heart rate measurement with a timestamp.
+ * A data class representing a single heart rate measurement with HRV, RR interval and a timestamp.
  */
 data class HeartRateRecord(
     val timestamp: Long,
-    val heartRate: Int
+    val heartRate: Int,
+    val hrv: Double? = null,
+    val rrInterval: Int? = null
 )

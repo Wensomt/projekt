@@ -1,59 +1,162 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="16dp"
-    tools:context=".DashboardActivity">
+    android:background="#FBFBFF">
 
-    <TextView
-        android:id="@+id/connection_status_text_view"
-        android:layout_width="0dp"
+    <com.google.android.material.appbar.AppBarLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textAppearance="@style/TextAppearance.AppCompat.Medium"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        tools:text="Status: Connected" />
+        android:background="@android:color/transparent"
+        app:elevation="0dp">
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="16dp">
+            <View
+                android:id="@+id/status_dot"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:background="@drawable/shape_dot_red"
+                app:layout_constraintBottom_toBottomOf="@id/tv_title"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="@id/tv_title" />
+            <TextView
+                android:id="@+id/tv_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="Live Monitor"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6"
+                android:textColor="#1A1C1E"
+                android:textStyle="bold"
+                app:layout_constraintStart_toEndOf="@id/status_dot"
+                app:layout_constraintTop_toTopOf="parent" />
+            
+            <TextView
+                android:id="@+id/connection_status_text_view"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Rozłączono"
+                android:textSize="11sp"
+                android:textColor="#94A3B8"
+                app:layout_constraintStart_toStartOf="@id/tv_title"
+                app:layout_constraintTop_toBottomOf="@id/tv_title" />
 
-    <TextView
-        android:id="@+id/current_heart_rate_label"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="32dp"
-        android:text="Current Heart Rate:"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/connection_status_text_view" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_history"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="HISTORIA"
+                android:textColor="#E91E63"
+                app:icon="@drawable/ic_history"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </com.google.android.material.appbar.AppBarLayout>
 
-    <TextView
-        android:id="@+id/current_heart_rate_text_view"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textSize="48sp"
-        android:textStyle="bold"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/current_heart_rate_label"
-        tools:text="--" />
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-    <TextView
-        android:id="@+id/history_label"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="48dp"
-        android:text="History"
-        android:textAppearance="@style/TextAppearance.AppCompat.Large"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/current_heart_rate_text_view" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/history_recycler_view"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/history_label" />
+            <!-- MAIN BPM CARD -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="32dp"
+                app:cardElevation="4dp"
+                app:strokeWidth="0dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="24dp"
+                    android:gravity="center">
+                    
+                    <RelativeLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                        <TextView android:id="@+id/tv_session_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SESJA: 00:00:00" android:textSize="10sp" android:textColor="#94A3B8" android:textStyle="bold" />
+                        <TextView android:id="@+id/battery_text_view" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentRight="true" android:text="--%" android:textColor="#10B981" android:textStyle="bold" />
+                    </RelativeLayout>
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+                    <ImageView android:id="@+id/iv_heart_pulse" android:layout_width="60dp" android:layout_height="60dp" android:src="@drawable/ic_heart_pulse" app:tint="#E91E63" android:layout_marginTop="8dp"/>
+                    <TextView android:id="@+id/current_heart_rate_text_view" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#1A1C1E" android:textSize="80sp" android:textStyle="bold" android:includeFontPadding="false" />
+
+                    <!-- MIN/MAX Directly under BPM -->
+                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="16dp">
+                        <TextView android:id="@+id/tv_min_hr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MIN --" android:textSize="12sp" android:textColor="#3B82F6" android:textStyle="bold" android:layout_marginEnd="16dp"/>
+                        <TextView android:id="@+id/tv_max_hr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MAX --" android:textSize="12sp" android:textColor="#EF4444" android:textStyle="bold"/>
+                    </LinearLayout>
+
+                    <TextView android:id="@+id/tv_hr_selection" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Dotknij wykresu tętna" android:textSize="11sp" android:textColor="#E91E63" android:textStyle="bold" />
+                    <com.wensomt.projekt.HeartRateChartView
+                        android:id="@+id/hr_chart"
+                        android:layout_width="match_parent"
+                        android:layout_height="100dp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- HRV & RR CARDS -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardCornerRadius="24dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
+                    <TextView android:id="@+id/tv_hrv_selection" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="HRV (RMSSD): --" android:textSize="12sp" android:textColor="#6366F1" android:textStyle="bold" />
+                    <com.wensomt.projekt.HeartRateChartView
+                        android:id="@+id/hrv_chart"
+                        android:layout_width="match_parent"
+                        android:layout_height="60dp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardCornerRadius="24dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
+                    <TextView android:id="@+id/tv_rr_selection" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ODSTĘP RR: --" android:textSize="12sp" android:textColor="#10B981" android:textStyle="bold" />
+                    <com.wensomt.projekt.HeartRateChartView
+                        android:id="@+id/rr_chart_live"
+                        android:layout_width="match_parent"
+                        android:layout_height="60dp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <TextView
+                android:id="@+id/sensor_contact_text_view"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_marginTop="8dp"
+                android:text="Kontakt: --"
+                android:textSize="11sp"
+                android:textColor="#94A3B8"/>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_forget"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="ZAPOMNIJ URZĄDZENIE"
+                android:textColor="#6C757D"
+                app:strokeColor="#E2E8F0" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

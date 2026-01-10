@@ -1,97 +1,124 @@
 package com.wensomt.projekt
 
 import android.content.Context
-import android.util.Log
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
-import java.io.File
-import java.io.IOException
+import kotlin.math.pow
+import kotlin.math.sqrt
 
-/**
- * A simple singleton object to hold the application's data and state.
- * This acts as the single source of truth.
- */
 object HeartRateRepository {
+    private const val PREFS_NAME = "heart_rate_prefs"
+    private const val HISTORY_KEY = "heart_rate_history"
 
-    private const val HISTORY_FILE_NAME = "heart_rate_history.json"
-    private const val TAG = "HeartRateRepository"
-
-    private val gson = Gson()
-    private lateinit var historyFile: File
-
-    // LiveData to be observed by the UI
-    private val _connectionStatus = MutableLiveData<String>("Initializing...")
-    val connectionStatus: LiveData<String> = _connectionStatus
-
-    private val _currentHeartRate = MutableLiveData<Int?>()
+    private val _currentHeartRate = MutableLiveData<Int?>(null)
     val currentHeartRate: LiveData<Int?> = _currentHeartRate
+
+    private val _connectionStatus = MutableLiveData<String>("Rozłączono")
+    val connectionStatus: LiveData<String> = _connectionStatus
 
     private val _history = MutableLiveData<List<HeartRateRecord>>(emptyList())
     val history: LiveData<List<HeartRateRecord>> = _history
 
+    private val _batteryLevel = MutableLiveData<Int?>(null)
+    val batteryLevel: LiveData<Int?> = _batteryLevel
+
+    private val _rrIntervals = MutableLiveData<List<Int>>(emptyList())
+    val rrIntervals: LiveData<List<Int>> = _rrIntervals
+
+    private val _hrvRmssd = MutableLiveData<Double?>(null)
+    val hrvRmssd: LiveData<Double?> = _hrvRmssd
+
+    private val _hrvHistory = MutableLiveData<List<Double>>(emptyList())
+    val hrvHistory: LiveData<List<Double>> = _hrvHistory
+
+    private val _sensorContact = MutableLiveData<Boolean>(false)
+    val sensorContact: LiveData<Boolean> = _sensorContact
+
+    private var lastSaveTimestamp = 0L
+    private val recentRRList = mutableListOf<Int>()
+    private var lastContext: Context? = null
+
     fun initialize(context: Context) {
-        historyFile = File(context.filesDir, HISTORY_FILE_NAME)
-        loadHistoryFromFile()
+        lastContext = context.applicationContext
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val json = prefs.getString(HISTORY_KEY, null)
+        if (json != null) {
+            try {
+                val type = object : TypeToken<List<HeartRateRecord>>() {}.type
+                _history.value = Gson().fromJson(json, type)
+            } catch (e: Exception) {
+                _history.value = emptyList()
+            }
+        }
     }
 
-    fun updateConnectionStatus(status: String) {
-        Log.d(TAG, "Updating status: $status")
-        _connectionStatus.postValue(status)
+    fun updateHeartRate(rate: Int) {
+        _currentHeartRate.postValue(rate)
+        val now = System.currentTimeMillis()
+        if (now - lastSaveTimestamp >= 2000) {
+            val currentList = _history.value?.toMutableList() ?: mutableListOf()
+            val lastRR = _rrIntervals.value?.lastOrNull()
+            currentList.add(HeartRateRecord(now, rate, _hrvRmssd.value, lastRR))
+            _history.postValue(currentList)
+            saveHistory(currentList)
+            lastSaveTimestamp = now
+        }
     }
 
-    fun updateHeartRate(heartRate: Int) {
-        Log.d(TAG, "Updating heart rate: $heartRate")
-        _currentHeartRate.postValue(heartRate)
+    private fun saveHistory(list: List<HeartRateRecord>) {
+        lastContext?.let { context ->
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val json = Gson().toJson(list.takeLast(10000))
+            prefs.edit().putString(HISTORY_KEY, json).apply()
+        }
+    }
+
+    fun clearAllHistory(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().remove(HISTORY_KEY).apply()
+        _history.postValue(emptyList())
+        _hrvHistory.postValue(emptyList())
+    }
+
+    fun updateRRIntervals(intervals: List<Int>) {
+        _rrIntervals.postValue(intervals)
+        recentRRList.addAll(intervals)
+        while (recentRRList.size > 100) { recentRRList.removeAt(0) }
         
-        // Add the new record to our history list and save it
-        val newRecord = HeartRateRecord(System.currentTimeMillis(), heartRate)
-        val updatedHistory = _history.value.orEmpty().toMutableList()
-        updatedHistory.add(0, newRecord) // Add to the top of the list
-        _history.postValue(updatedHistory)
-        saveHistoryToFile(updatedHistory)
+        if (recentRRList.size > 10) {
+            var sumOfSquares = 0.0
+            for (i in 0 until recentRRList.size - 1) {
+                val diff = (recentRRList[i+1] - recentRRList[i]).toDouble()
+                sumOfSquares += diff.pow(2.0)
+            }
+            val rmssd = sqrt(sumOfSquares / (recentRRList.size - 1))
+            _hrvRmssd.postValue(rmssd)
+            
+            val currentHrvHistory = _hrvHistory.value?.toMutableList() ?: mutableListOf()
+            currentHrvHistory.add(rmssd)
+            if (currentHrvHistory.size > 60) currentHrvHistory.removeAt(0)
+            _hrvHistory.postValue(currentHrvHistory)
+        }
     }
+
+    fun updateBattery(level: Int) = _batteryLevel.postValue(level)
+    fun updateSensorContact(contact: Boolean) = _sensorContact.postValue(contact)
+    fun updateConnectionStatus(status: String) = _connectionStatus.postValue(status)
 
     fun clearSavedDevice(context: Context) {
-        val prefs = context.getSharedPreferences("ble_prefs", Context.MODE_PRIVATE)
-        prefs.edit().remove("saved_device_address").apply()
+        context.getSharedPreferences("ble_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+        resetSessionData()
+    }
 
-        if (::historyFile.isInitialized && historyFile.exists()) {
-            historyFile.delete()
-        }
-
-        // Reset all live data
-        _connectionStatus.postValue("Device forgotten")
+    fun resetSessionData() {
         _currentHeartRate.postValue(null)
-        _history.postValue(emptyList())
-    }
-
-    private fun loadHistoryFromFile() {
-        if (!::historyFile.isInitialized || !historyFile.exists()) {
-            _history.postValue(emptyList())
-            return
-        }
-        try {
-            val json = historyFile.readText()
-            if (json.isNotBlank()) {
-                val type = object : TypeToken<List<HeartRateRecord>>() {}.type
-                val records: List<HeartRateRecord> = gson.fromJson(json, type)
-                _history.postValue(records.sortedByDescending { it.timestamp })
-                Log.d(TAG, "Loaded ${records.size} records from history.")
-            }
-        } catch (e: IOException) {
-            Log.e(TAG, "Error loading history from file", e)
-        }
-    }
-
-    private fun saveHistoryToFile(records: List<HeartRateRecord>) {
-        if (!::historyFile.isInitialized) return
-        try {
-            val json = gson.toJson(records)
-            historyFile.writeText(json)
-        } catch (e: IOException) {
-            Log.e(TAG, "Error saving history to file", e)
-        }
+        _connectionStatus.postValue("Rozłączono")
+        _batteryLevel.postValue(null)
+        _hrvRmssd.postValue(null)
+        _sensorContact.postValue(false)
+        recentRRList.clear()
+        _hrvHistory.postValue(emptyList())
     }
 }
